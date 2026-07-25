@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { auth0 } from "@/lib/auth0";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminLayout({
   children,
 }: {
