@@ -22,6 +22,7 @@ import {
   ChevronRight,
   Server
 } from "lucide-react";
+import { createQuoteRequest } from "@/lib/supabase";
 
 // Definitions for the Load Calculator
 interface Appliance {
@@ -198,13 +199,26 @@ export default function Home() {
   };
 
   // Submit quote request
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormLoading(true);
-    setTimeout(() => {
-      setFormLoading(false);
-      setFormSubmitted(true);
-    }, 1800);
+    try {
+      await createQuoteRequest({
+        full_name: formData.name || "Customer",
+        company_name: formData.org || undefined,
+        email: formData.email,
+        phone: "+254 700 000 000",
+        project_type: formData.service,
+        project_description: formData.msg || "General quote request from homepage modal.",
+        budget: formData.load ? `${formData.load} load` : undefined,
+        preferred_timeline: "1-2 Weeks",
+        status: "Pending"
+      });
+    } catch (err) {
+      console.warn("Homepage quote submit error:", err);
+    }
+    setFormLoading(false);
+    setFormSubmitted(true);
   };
 
   // Control Panel Parts data

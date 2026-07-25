@@ -28,6 +28,7 @@ import {
   RotateCcw,
   Plus
 } from "lucide-react";
+import { getOrders } from "@/lib/supabase";
 
 // Types
 interface Order {
@@ -36,7 +37,7 @@ interface Order {
   service: string;
   load: string;
   date: string;
-  status: "ordered" | "pending" | "received";
+  status: "Pending - Not Viewed" | "Accepted" | "Rejected" | "ordered" | "pending" | "received";
 }
 
 interface Appliance {
@@ -211,25 +212,35 @@ export default function Dashboard() {
 
   const getStatusBadge = (status: Order["status"]) => {
     switch (status) {
-      case "ordered":
+      case "Accepted":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-brand-blue/10 border border-brand-blue/30 text-brand-blue-glow">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-blue-glow animate-pulse"></span>
-            Ordered
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            Accepted
           </span>
         );
+      case "Rejected":
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-red-500/10 border border-red-500/30 text-red-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-400"></span>
+            Rejected
+          </span>
+        );
+      case "Pending - Not Viewed":
       case "pending":
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-brand-amber/10 border border-brand-amber/30 text-brand-amber">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-amber"></span>
-            Pending
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500/10 border border-amber-500/30 text-amber-400 animate-pulse">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            Pending - Not Viewed
           </span>
         );
+      case "ordered":
       case "received":
+      default:
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-green-500/10 border border-green-500/30 text-green-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-green-500"></span>
-            Received
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-brand-blue/10 border border-brand-blue/30 text-brand-blue-glow">
+            <span className="w-1.5 h-1.5 rounded-full bg-brand-blue-glow"></span>
+            {status}
           </span>
         );
     }
