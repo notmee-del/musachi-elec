@@ -130,9 +130,9 @@ export default function RequestQuotePage() {
       setIsSubmitting(false);
       setIsSubmitted(true);
 
-      // Redirect to user dashboard after 3 seconds
+      // Redirect to homepage after 3 seconds
       setTimeout(() => {
-        router.push("/dashboard");
+        router.push("/");
       }, 3000);
 
     } catch (err) {
@@ -187,11 +187,11 @@ export default function RequestQuotePage() {
         </Link>
 
         <Link
-          href="/dashboard"
+          href="/"
           className="text-xs font-bold text-zinc-400 hover:text-white transition-colors flex items-center gap-1.5"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Dashboard</span>
+          <span>Home</span>
         </Link>
       </header>
 
@@ -220,21 +220,22 @@ export default function RequestQuotePage() {
                 </div>
                 <h2 className="text-2xl font-bold text-white">Quotation Request Submitted!</h2>
                 <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
-                  Thank you, <strong className="text-white">{formData.fullName}</strong>. Your engineering specification has been logged in Supabase with status <strong className="text-amber-400">Pending</strong>.
+                  Thank you, <strong className="text-white">{formData.fullName}</strong>. Your specification order has been placed into Supabase and routed live to the <strong className="text-amber-400">Admin Account Orders Portal</strong>.
                 </p>
                 <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-zinc-400 max-w-md mx-auto text-left space-y-1">
                   <div>Target Service: <span className="text-white font-bold">{formData.projectType}</span></div>
                   <div>Timeline: <span className="text-white">{formData.preferredTimeline}</span></div>
-                  <div>Engineer Assigned: <span className="text-brand-blue-glow">Eng. Elsea</span></div>
+                  <div>Admin Order Portal: <span className="text-emerald-400 font-bold">Reflected Live (Pending - Not Viewed)</span></div>
+                  <div>Lead Engineer: <span className="text-brand-blue-glow">Eng. Elsea</span></div>
                 </div>
                 <p className="text-[11px] text-zinc-500 animate-pulse">
-                  Redirecting to your Dashboard in 3 seconds...
+                  Redirecting to Homepage in 3 seconds...
                 </p>
                 <Link
-                  href="/dashboard"
+                  href="/"
                   className="inline-flex px-6 py-2.5 rounded-lg bg-brand-blue hover:bg-brand-blue/90 text-white font-bold text-xs transition-all"
                 >
-                  Go to Dashboard Now
+                  Return to Homepage
                 </Link>
               </div>
             ) : (
