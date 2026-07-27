@@ -22,7 +22,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  let sessionUserEmail = "hmwagwi47@gmail.com";
+  let sessionUserEmail = "Administrator";
   
   try {
     const session = await auth0.getSession();

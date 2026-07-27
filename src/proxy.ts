@@ -13,7 +13,8 @@ export async function proxy(request: NextRequest) {
     try {
       const session = await auth0.getSession(request);
       if (!session || !session.user) {
-        return NextResponse.redirect(new URL("/auth/login", request.url));
+        const returnTo = encodeURIComponent(url.pathname + url.search);
+        return NextResponse.redirect(new URL(`/auth/login?returnTo=${returnTo}`, request.url));
       }
     } catch (err) {
       console.warn("Dashboard proxy session check:", err);
@@ -29,11 +30,19 @@ export async function proxy(request: NextRequest) {
       const session = await auth0.getSession(request);
 
       // Deny access if unauthenticated OR if authenticated user email is not hmwagwi47@gmail.com
-      if (!session || !session.user || session.user.email !== "hmwagwi47@gmail.com") {
+      if (!session || !session.user) {
+        if (url.pathname.startsWith("/api/")) {
+          return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+        const returnTo = encodeURIComponent(url.pathname + url.search);
+        return NextResponse.redirect(new URL(`/auth/login?returnTo=${returnTo}`, request.url));
+      }
+
+      if (session.user.email !== "hmwagwi47@gmail.com") {
         if (url.pathname.startsWith("/api/")) {
           return NextResponse.json({ error: "Forbidden: Administrator authorization required." }, { status: 403 });
         }
-        return NextResponse.redirect(new URL("/dashboard", request.url));
+        return NextResponse.redirect(new URL("/admin/denied", request.url));
       }
     } catch (err) {
       console.warn("Proxy session check:", err);

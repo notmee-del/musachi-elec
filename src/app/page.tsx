@@ -89,6 +89,31 @@ export default function Home() {
   });
 
   const [isIntakeModalOpen, setIsIntakeModalOpen] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  // Check Auth0 session status
+  useEffect(() => {
+    async function checkAuth() {
+      try {
+        const res = await fetch("/auth/profile");
+        if (res.ok) {
+          const profile = await res.json();
+          if (profile && profile.email) {
+            setIsAuthenticated(true);
+            setUserEmail(profile.email);
+          } else {
+            setIsAuthenticated(false);
+          }
+        } else {
+          setIsAuthenticated(false);
+        }
+      } catch {
+        setIsAuthenticated(false);
+      }
+    }
+    checkAuth();
+  }, []);
 
   // Calculate load whenever items change
   useEffect(() => {
@@ -203,11 +228,32 @@ export default function Home() {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormLoading(true);
+
+    if (!isAuthenticated) {
+      // Unauthenticated flow: preserve draft payload in localStorage and redirect to Auth0 login
+      const draftPayload = {
+        fullName: formData.name || "Customer",
+        companyName: formData.org || "",
+        email: formData.email || "",
+        phone: "+254 700 000 000",
+        projectType: formData.service || "Backup Systems",
+        projectDescription: formData.msg || "General quote request from homepage intake modal.",
+        budget: formData.load ? `${formData.load}` : "",
+        preferredTimeline: "1-2 Weeks",
+        additionalNotes: "Submitted via Homepage Intake Modal"
+      };
+
+      localStorage.setItem("musachi_quote_draft", JSON.stringify(draftPayload));
+      localStorage.setItem("musachi_quote_pending_submission", "true");
+      window.location.href = "/auth/login?returnTo=/dashboard";
+      return;
+    }
+
     try {
       await createQuoteRequest({
         full_name: formData.name || "Customer",
         company_name: formData.org || undefined,
-        email: formData.email,
+        email: formData.email || userEmail || "",
         phone: "+254 700 000 000",
         project_type: formData.service,
         project_description: formData.msg || "General quote request from homepage modal.",
