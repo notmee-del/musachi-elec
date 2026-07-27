@@ -150,10 +150,10 @@ export default function RequestQuotePage() {
     if (isAuthenticated) {
       submitQuote();
     } else {
-      // Unauthenticated flow: preserve draft in localStorage and redirect to Auth0 login
-      localStorage.setItem("musachi_quote_draft", JSON.stringify(formData));
-      localStorage.setItem("musachi_quote_pending_submission", "true");
-      window.location.href = "/auth/login?returnTo=/quote";
+      // Unauthenticated flow: preserve draft in localStorage and redirect to Auth0 login (dashboard will finalise submission)
+        localStorage.setItem("musachi_quote_draft", JSON.stringify(formData));
+        localStorage.setItem("musachi_quote_pending_submission", "true");
+        window.location.href = "/auth/login?returnTo=/dashboard";
     }
   };
 
