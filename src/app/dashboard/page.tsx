@@ -26,9 +26,10 @@ import {
   TrendingUp,
   AlertTriangle,
   RotateCcw,
+  LogOut,
   Plus
 } from "lucide-react";
-import { getOrders } from "@/lib/supabase";
+import { getOrders, createQuoteRequest, createOrder } from "@/lib/supabase";
 
 // Types
 interface Order {
@@ -105,6 +106,105 @@ export default function Dashboard() {
     temp: 34.2,
     hz: 50.02
   });
+
+  // User profile state from Auth0
+  const [userProfile, setUserProfile] = useState<{ email?: string; name?: string; sub?: string } | null>(null);
+
+  // Load Auth0 profile, process pending quote drafts, and fetch Supabase orders
+  useEffect(() => {
+    async function loadDashboardData() {
+      let currentEmail = "";
+      let currentSub = "";
+
+      // 1. Fetch user session profile
+      try {
+        const res = await fetch("/auth/profile");
+        if (res.ok) {
+          const profile = await res.json();
+          if (profile && profile.email) {
+            setUserProfile(profile);
+            currentEmail = profile.email;
+            currentSub = profile.sub || "";
+          }
+        }
+      } catch (err) {
+        console.warn("Auth0 profile load notice:", err);
+      }
+
+      // 2. Check for pending quote draft in localStorage saved before Auth0 redirect
+      const pendingDraftStr = localStorage.getItem("musachi_quote_draft");
+      const pendingFlag = localStorage.getItem("musachi_quote_pending_submission");
+
+      if (pendingDraftStr && pendingFlag === "true") {
+        try {
+          const draft = JSON.parse(pendingDraftStr);
+          // Clear keys immediately to prevent duplicate submissions
+          localStorage.removeItem("musachi_quote_draft");
+          localStorage.removeItem("musachi_quote_pending_submission");
+
+          // Save to Supabase quote_requests & orders
+          await createQuoteRequest({
+            full_name: draft.fullName || draft.name || "Customer",
+            company_name: draft.companyName || draft.org || undefined,
+            email: currentEmail || draft.email || "customer@musachi.co.ke",
+            phone: draft.phone || "+254 700 000 000",
+            project_type: draft.projectType || draft.service || "Power Backup Systems",
+            project_description: draft.projectDescription || draft.msg || "Specification quote request",
+            budget: draft.budget || draft.load || undefined,
+            preferred_timeline: draft.preferredTimeline || "1-2 Weeks",
+            additional_notes: draft.additionalNotes || undefined,
+            auth0_user_id: currentSub || undefined,
+            status: "Pending"
+          });
+
+          const newOrderId = `MUSA-QUO-${Math.floor(1000 + Math.random() * 9000)}`;
+          const newOrder: Order = {
+            id: newOrderId,
+            name: `${draft.projectType || draft.service || "Power Backup"} Specification`,
+            service: draft.projectType || draft.service || "Power Backup Systems",
+            load: draft.budget || draft.load || "Custom Load",
+            date: new Date().toISOString().split("T")[0],
+            status: "ordered"
+          };
+
+          setOrders(prev => [newOrder, ...prev]);
+          setNotifications(prev => [
+            { id: Date.now(), text: `Quote request ${newOrderId} successfully submitted to Admin!`, time: "Just now" },
+            ...prev
+          ]);
+          setActiveTab("orders");
+
+        } catch (e) {
+          console.error("Error restoring pending quote draft:", e);
+        }
+      }
+
+      // 3. Sync live Supabase orders
+      try {
+        const dbOrders = await getOrders();
+        if (dbOrders && dbOrders.length > 0) {
+          const formatted: Order[] = dbOrders.map(o => ({
+            id: o.order_number || o.id,
+            name: `${o.service_requested} (${o.customer_name})`,
+            service: o.service_requested,
+            load: o.load_requested || "N/A",
+            date: o.date_submitted ? o.date_submitted.split("T")[0] : new Date().toISOString().split("T")[0],
+            status: o.status === "Pending - Not Viewed" ? "pending" : o.status === "Accepted" ? "received" : "ordered"
+          }));
+
+          setOrders(prev => {
+            const existingIds = new Set(formatted.map(item => item.id));
+            const uniqueNew = prev.filter(item => !existingIds.has(item.id));
+            return [...uniqueNew, ...formatted];
+          });
+        }
+      } catch (err) {
+        console.warn("Supabase orders fetch notice:", err);
+      }
+    }
+
+    loadDashboardData();
+  }, []);
 
   // Calculate Estimator load
   useEffect(() => {
@@ -405,14 +505,27 @@ export default function Dashboard() {
               )}
             </div>
 
-            {/* Profile badge (No Login/Guest) */}
+            {/* Profile badge */}
             <div className="flex items-center gap-3 pl-4 border-l border-zinc-800">
               <div className="w-10 h-10 rounded-lg bg-brand-blue/15 border border-brand-blue/30 flex items-center justify-center text-brand-blue-glow shrink-0 font-bold">
                 <User className="w-5 h-5" />
               </div>
-              <div className="flex flex-col text-left hidden md:inline">
-                <span className="text-xs font-black text-white">GUEST ENGINEER</span>
+              <div className="flex flex-col text-left hidden md:flex">
+                <span className="text-xs font-black text-white truncate max-w-[140px]">
+                  {userProfile?.name || userProfile?.email || "AUTHENTICATED ENGINEER"}
+                </span>
+                <span className="text-[10px] text-zinc-400 font-mono truncate max-w-[140px]">
+                  {userProfile?.email || "Auth0 Session Active"}
+                </span>
               </div>
+              <a
+                href="/auth/logout"
+                className="p-2 rounded-lg bg-red-950/30 hover:bg-red-950/60 border border-red-900/40 text-red-400 hover:text-red-300 text-xs transition-all flex items-center gap-1 ml-2"
+                title="Log out of Auth0 session"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline text-[11px] font-bold">Logout</span>
+              </a>
             </div>
 
           </div>
