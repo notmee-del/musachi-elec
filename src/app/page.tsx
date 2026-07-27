@@ -355,7 +355,7 @@ export default function Home() {
               href="/auth/login" 
               className="text-sm font-semibold tracking-wide text-brand-blue-glow hover:text-white transition-colors"
             >
-              Account Login
+              Get Started
             </a>
           </nav>
 
@@ -366,7 +366,7 @@ export default function Home() {
               className="relative hidden lg:inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs font-bold tracking-wider text-white border border-brand-blue/40 bg-brand-blue/10 hover:bg-brand-blue transition-all duration-200 active:scale-95 flex items-center gap-1.5"
             >
               <User className="w-3.5 h-3.5 text-brand-blue-glow" />
-              <span>LOG IN</span>
+              <span>GET STARTED</span>
             </a>
             <a 
               href="#contact" 
