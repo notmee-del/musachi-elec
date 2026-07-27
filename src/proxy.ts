@@ -3,12 +3,17 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 export async function proxy(request: NextRequest) {
-  // Pass through Auth0 OAuth handlers (/auth/login, /auth/logout, /auth/callback)
+  const url = new URL(request.url);
+
+  // 1. Pass request through Auth0 SDK middleware handler (/auth/login, /auth/logout, /auth/callback, /auth/profile)
   const authResponse = await auth0.middleware(request);
 
-  const url = new URL(request.url);
-  
-  // Guard /dashboard route - require Auth0 authentication
+  // If Auth0 SDK handled the request (e.g. redirecting /auth/login to Auth0 Universal Login or processing /auth/callback), return authResponse immediately
+  if (url.pathname.startsWith("/auth/")) {
+    return authResponse;
+  }
+
+  // 2. Guard /dashboard route - require Auth0 authentication
   if (url.pathname.startsWith("/dashboard")) {
     try {
       const session = await auth0.getSession(request);
@@ -21,7 +26,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Guard all /admin pages and /api/admin API routes server-side
+  // 3. Guard all /admin pages and /api/admin API routes server-side
   if (
     (url.pathname.startsWith("/admin") && !url.pathname.startsWith("/admin/denied")) ||
     url.pathname.startsWith("/api/admin")
@@ -29,10 +34,9 @@ export async function proxy(request: NextRequest) {
     try {
       const session = await auth0.getSession(request);
 
-      // Deny access if unauthenticated OR if authenticated user email is not hmwagwi47@gmail.com
       if (!session || !session.user) {
         if (url.pathname.startsWith("/api/")) {
-          return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+          return NextResponse.json({ error: "Unauthorized: Auth0 session required." }, { status: 401 });
         }
         const returnTo = encodeURIComponent(url.pathname + url.search);
         return NextResponse.redirect(new URL(`/auth/login?returnTo=${returnTo}`, request.url));
@@ -45,15 +49,11 @@ export async function proxy(request: NextRequest) {
         return NextResponse.redirect(new URL("/admin/denied", request.url));
       }
     } catch (err) {
-      console.warn("Proxy session check:", err);
+      console.warn("Admin proxy session check:", err);
     }
   }
 
   return authResponse;
-}
-
-export async function middleware(request: NextRequest) {
-  return proxy(request);
 }
 
 export const config = {
