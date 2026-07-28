@@ -7,7 +7,7 @@ import { sanitizeInput } from "@/lib/security";
 async function verifyAdminAuth(request: NextRequest) {
   try {
     const session = await auth0.getSession(request);
-    if (isAdminEmail(session?.user?.email)) {
+    if (session && session.user && isAdminEmail(session.user.email)) {
       return { authorized: true, user: session.user };
     }
   } catch (err) {
