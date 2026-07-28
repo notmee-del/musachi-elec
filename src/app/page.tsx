@@ -23,7 +23,7 @@ import {
   Server,
   User
 } from "lucide-react";
-import { createQuoteRequest, syncUserToSupabase } from "@/lib/supabase";
+import { createQuoteRequest, syncUserToSupabase, isAdminEmail } from "@/lib/supabase";
 
 // Definitions for the Load Calculator
 interface Appliance {
@@ -400,10 +400,10 @@ export default function Home() {
             </a>
             {isAuthenticated ? (
               <a 
-                href="/dashboard" 
+                href={isAdminEmail(userEmail) ? "/admin" : "/dashboard"} 
                 className="text-sm font-semibold tracking-wide text-brand-blue-glow hover:text-white transition-colors"
               >
-                Dashboard
+                {isAdminEmail(userEmail) ? "Admin Dashboard" : "Dashboard"}
               </a>
             ) : (
               <a 
@@ -419,11 +419,11 @@ export default function Home() {
           <div className="flex items-center gap-4">
             {isAuthenticated ? (
               <a 
-                href="/dashboard" 
+                href={isAdminEmail(userEmail) ? "/admin" : "/dashboard"} 
                 className="relative hidden lg:inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs font-bold tracking-wider text-white border border-brand-blue/40 bg-brand-blue/10 hover:bg-brand-blue transition-all duration-200 active:scale-95 flex items-center gap-1.5"
               >
                 <User className="w-3.5 h-3.5 text-brand-blue-glow" />
-                <span>DASHBOARD</span>
+                <span>{isAdminEmail(userEmail) ? "ADMIN PORTAL" : "DASHBOARD"}</span>
               </a>
             ) : (
               <a 
