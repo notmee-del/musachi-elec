@@ -14,13 +14,17 @@ export async function proxy(request: NextRequest) {
     return authResponse;
   }
 
-  // 2. Guard /dashboard route - require Auth0 authentication
+  // 2. Guard /dashboard route - require Auth0 authentication & auto-redirect admins to /admin
   if (url.pathname.startsWith("/dashboard")) {
     try {
       const session = await auth0.getSession(request);
       if (!session || !session.user) {
         const returnTo = encodeURIComponent(url.pathname + url.search);
         return NextResponse.redirect(new URL(`/auth/login?returnTo=${returnTo}`, request.url));
+      }
+
+      if (isAdminEmail(session.user.email)) {
+        return NextResponse.redirect(new URL("/admin", request.url));
       }
     } catch (err) {
       console.warn("Dashboard proxy session check:", err);

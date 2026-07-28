@@ -342,6 +342,15 @@ export async function syncUserToSupabase(user: {
   try {
     if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
       await supabaseAdmin.from("users").upsert([payload], { onConflict: "email" });
+
+      if (isAdminEmail(user.email)) {
+        await supabaseAdmin.from("admin_users").upsert([{
+          auth0_user_id,
+          email: user.email,
+          role: "admin",
+          last_login: new Date().toISOString()
+        }], { onConflict: "email" });
+      }
     }
   } catch (err) {
     console.warn("Supabase user sync notice:", err);

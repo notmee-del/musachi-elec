@@ -29,7 +29,7 @@ import {
   LogOut,
   Plus
 } from "lucide-react";
-import { getUserOrders, createQuoteRequest, createOrder, syncUserToSupabase } from "@/lib/supabase";
+import { getUserOrders, createQuoteRequest, createOrder, syncUserToSupabase, isAdminEmail } from "@/lib/supabase";
 
 // Types
 interface Order {
@@ -118,8 +118,14 @@ export default function Dashboard() {
             setUserProfile(profile);
             currentEmail = profile.email;
             currentSub = profile.sub || "";
-            // Sync user profile to Supabase database users table
+            // Sync user profile to Supabase database users & admin_users tables
             syncUserToSupabase(profile).catch(e => console.warn("User sync notice:", e));
+
+            // If user is an authorized administrator, redirect directly to Admin Dashboard
+            if (isAdminEmail(profile.email)) {
+              window.location.href = "/admin";
+              return;
+            }
           }
         }
       } catch (err) {
