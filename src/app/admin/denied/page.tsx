@@ -14,7 +14,7 @@ export default function AccessDenied() {
           <span className="text-[10px] font-black tracking-widest text-red-400 uppercase">ACCESS RESTRICTED</span>
           <h1 className="text-2xl font-extrabold text-white mt-1">Administrator Authorization Required</h1>
           <p className="text-zinc-400 text-xs mt-2 leading-relaxed">
-            Your account does not have administrator privileges for Musachi Electricity. Only authorized accounts (<code className="text-amber-400 font-mono">hmwagwi47@gmail.com</code>) may access <code className="text-zinc-300 font-mono">/admin</code> routes.
+            Your account does not have administrator privileges for Musachi Electricity. Only authorized accounts (<code className="text-amber-400 font-mono">hmwagwi47@gmail.com</code>, <code className="text-amber-400 font-mono">jaksoffi22@gmail.com</code>) may access <code className="text-zinc-300 font-mono">/admin</code> routes.
           </p>
         </div>
 

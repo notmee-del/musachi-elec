@@ -22,7 +22,7 @@ import {
   ExternalLink,
   MessageCircle
 } from "lucide-react";
-import { createQuoteRequest } from "@/lib/supabase";
+import { createQuoteRequest, syncUserToSupabase } from "@/lib/supabase";
 
 export default function RequestQuotePage() {
   const router = useRouter();
@@ -57,6 +57,7 @@ export default function RequestQuotePage() {
           if (profile && profile.email) {
             setIsAuthenticated(true);
             setUserEmail(profile.email);
+            syncUserToSupabase(profile).catch(e => console.warn("Quote page user sync notice:", e));
             setFormData(prev => ({
               ...prev,
               email: prev.email || profile.email,

@@ -11,6 +11,17 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 // Server-side client using service role key for administrative bypass & audit logs
 export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
 
+// List of authorized administrator email accounts
+export const ADMIN_EMAILS = [
+  "hmwagwi47@gmail.com",
+  "jaksoffi22@gmail.com"
+];
+
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return ADMIN_EMAILS.some(adminEmail => adminEmail.toLowerCase() === email.trim().toLowerCase());
+}
+
 export interface OrderRecord {
   id: string;
   order_number: string;
@@ -317,7 +328,7 @@ export async function syncUserToSupabase(user: {
     email: user.email,
     name: user.name || user.email.split("@")[0],
     picture: user.picture || undefined,
-    role: user.email === "hmwagwi47@gmail.com" ? "admin" : "user",
+    role: isAdminEmail(user.email) ? "admin" : "user",
     last_login: new Date().toISOString()
   };
 

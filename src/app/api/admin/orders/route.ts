@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth0 } from "@/lib/auth0";
-import { getOrders, updateOrderStatus } from "@/lib/supabase";
+import { getOrders, updateOrderStatus, isAdminEmail } from "@/lib/supabase";
 import { sanitizeInput } from "@/lib/security";
 
 // Helper to verify administrator email
 async function verifyAdminAuth(request: NextRequest) {
   try {
     const session = await auth0.getSession(request);
-    if (session?.user?.email === "hmwagwi47@gmail.com") {
+    if (session && session.user && isAdminEmail(session.user.email)) {
       return { authorized: true, user: session.user };
     }
   } catch (err) {
