@@ -23,7 +23,7 @@ import {
   Server,
   User
 } from "lucide-react";
-import { createQuoteRequest } from "@/lib/supabase";
+import { createQuoteRequest, syncUserToSupabase } from "@/lib/supabase";
 
 // Definitions for the Load Calculator
 interface Appliance {
@@ -102,6 +102,7 @@ export default function Home() {
           if (profile && profile.email) {
             setIsAuthenticated(true);
             setUserEmail(profile.email);
+            syncUserToSupabase(profile).catch(e => console.warn("Homepage user sync notice:", e));
           } else {
             setIsAuthenticated(false);
           }

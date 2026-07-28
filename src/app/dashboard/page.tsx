@@ -29,7 +29,7 @@ import {
   LogOut,
   Plus
 } from "lucide-react";
-import { getUserOrders, createQuoteRequest, createOrder } from "@/lib/supabase";
+import { getUserOrders, createQuoteRequest, createOrder, syncUserToSupabase } from "@/lib/supabase";
 
 // Types
 interface Order {
@@ -118,6 +118,8 @@ export default function Dashboard() {
             setUserProfile(profile);
             currentEmail = profile.email;
             currentSub = profile.sub || "";
+            // Sync user profile to Supabase database users table
+            syncUserToSupabase(profile).catch(e => console.warn("User sync notice:", e));
           }
         }
       } catch (err) {

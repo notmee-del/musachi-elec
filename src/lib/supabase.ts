@@ -291,3 +291,61 @@ export async function getQuoteRequests(): Promise<QuoteRequestRecord[]> {
   return localQuoteRequests;
 }
 
+export interface UserRecord {
+  id?: string;
+  auth0_user_id: string;
+  email: string;
+  name?: string;
+  picture?: string;
+  role?: string;
+  last_login?: string;
+}
+
+let localUsers: UserRecord[] = [];
+
+export async function syncUserToSupabase(user: {
+  email: string;
+  sub?: string;
+  name?: string;
+  picture?: string;
+}): Promise<void> {
+  if (!user || !user.email) return;
+
+  const auth0_user_id = user.sub || `auth0|${user.email}`;
+  const payload: UserRecord = {
+    auth0_user_id,
+    email: user.email,
+    name: user.name || user.email.split("@")[0],
+    picture: user.picture || undefined,
+    role: user.email === "hmwagwi47@gmail.com" ? "admin" : "user",
+    last_login: new Date().toISOString()
+  };
+
+  const idx = localUsers.findIndex(u => u.email.toLowerCase() === user.email.toLowerCase());
+  if (idx !== -1) {
+    localUsers[idx] = { ...localUsers[idx], ...payload };
+  } else {
+    localUsers.push(payload);
+  }
+
+  try {
+    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
+      await supabaseAdmin.from("users").upsert([payload], { onConflict: "email" });
+    }
+  } catch (err) {
+    console.warn("Supabase user sync notice:", err);
+  }
+}
+
+export async function getSupabaseUsers(): Promise<UserRecord[]> {
+  try {
+    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
+      const { data, error } = await supabaseAdmin.from("users").select("*").order("last_login", { ascending: false });
+      if (!error && data && data.length > 0) return data as UserRecord[];
+    }
+  } catch (err) {
+    console.warn("Supabase getUsers fallback:", err);
+  }
+  return localUsers;
+}
+
