@@ -397,23 +397,42 @@ export default function Home() {
             >
               Why Choose Us
             </a>
-            <a 
-              href="/auth/login" 
-              className="text-sm font-semibold tracking-wide text-brand-blue-glow hover:text-white transition-colors"
-            >
-              Get Started
-            </a>
+            {isAuthenticated ? (
+              <a 
+                href="/dashboard" 
+                className="text-sm font-semibold tracking-wide text-brand-blue-glow hover:text-white transition-colors"
+              >
+                Dashboard
+              </a>
+            ) : (
+              <a 
+                href="/auth/login" 
+                className="text-sm font-semibold tracking-wide text-brand-blue-glow hover:text-white transition-colors"
+              >
+                Get Started
+              </a>
+            )}
           </nav>
 
           {/* CTA Header Action */}
           <div className="flex items-center gap-4">
-            <a 
-              href="/auth/login" 
-              className="relative hidden lg:inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs font-bold tracking-wider text-white border border-brand-blue/40 bg-brand-blue/10 hover:bg-brand-blue transition-all duration-200 active:scale-95 flex items-center gap-1.5"
-            >
-              <User className="w-3.5 h-3.5 text-brand-blue-glow" />
-              <span>GET STARTED</span>
-            </a>
+            {isAuthenticated ? (
+              <a 
+                href="/dashboard" 
+                className="relative hidden lg:inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs font-bold tracking-wider text-white border border-brand-blue/40 bg-brand-blue/10 hover:bg-brand-blue transition-all duration-200 active:scale-95 flex items-center gap-1.5"
+              >
+                <User className="w-3.5 h-3.5 text-brand-blue-glow" />
+                <span>DASHBOARD</span>
+              </a>
+            ) : (
+              <a 
+                href="/auth/login" 
+                className="relative hidden lg:inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs font-bold tracking-wider text-white border border-brand-blue/40 bg-brand-blue/10 hover:bg-brand-blue transition-all duration-200 active:scale-95 flex items-center gap-1.5"
+              >
+                <User className="w-3.5 h-3.5 text-brand-blue-glow" />
+                <span>GET STARTED</span>
+              </a>
+            )}
             <a 
               href="#contact" 
               className="relative hidden sm:inline-flex items-center justify-center px-5 py-2.5 rounded-lg text-xs font-bold tracking-wider text-black bg-brand-amber hover:bg-brand-amber/90 transition-all duration-200 overflow-hidden shadow-[0_0_15px_rgba(255,159,10,0.3)] hover:shadow-[0_0_25px_rgba(255,159,10,0.5)] active:scale-95"
