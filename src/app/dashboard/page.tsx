@@ -29,7 +29,7 @@ import {
   LogOut,
   Plus
 } from "lucide-react";
-import { getOrders, createQuoteRequest, createOrder } from "@/lib/supabase";
+import { getUserOrders, createQuoteRequest, createOrder, syncUserToSupabase } from "@/lib/supabase";
 
 // Types
 interface Order {
@@ -54,18 +54,11 @@ export default function Dashboard() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Notifications
-  const [notifications, setNotifications] = useState([
-    { id: 1, text: "Control Panel telemetry: All phases balanced.", time: "10m ago" },
-    { id: 2, text: "Backup System Order MUSA-GEN-9502 moved to Assembly.", time: "1h ago" },
-  ]);
+  const [notifications, setNotifications] = useState<Array<{ id: number; text: string; time: string }>>([]);
   const [showAlerts, setShowAlerts] = useState(false);
 
-  // Dynamic Orders State
-  const [orders, setOrders] = useState<Order[]>([
-    { id: "MUSA-GEN-9502", name: "Silent Backup Generator Installation", service: "Power Backup", load: "150 kVA", date: "2026-06-29", status: "ordered" },
-    { id: "MUSA-UPS-8041", name: "Online UPS Battery Storage Cluster", service: "Power Backup", load: "30 kVA", date: "2026-06-28", status: "pending" },
-    { id: "MUSA-ATS-1002", name: "Automatic Transfer Switch Panel", service: "Control Panels", load: "12 kW", date: "2026-06-25", status: "received" },
-  ]);
+  // Dynamic Orders State (starts empty for new user sessions)
+  const [orders, setOrders] = useState<Order[]>([]);
 
   // Load Estimator State
   const [estCategory, setEstCategory] = useState<"home" | "office" | "factory">("home");
@@ -125,6 +118,8 @@ export default function Dashboard() {
             setUserProfile(profile);
             currentEmail = profile.email;
             currentSub = profile.sub || "";
+            // Sync user profile to Supabase database users table
+            syncUserToSupabase(profile).catch(e => console.warn("User sync notice:", e));
           }
         }
       } catch (err) {
@@ -179,24 +174,26 @@ export default function Dashboard() {
         }
       }
 
-      // 3. Sync live Supabase orders
+      // 3. Sync live Supabase orders strictly belonging to current authenticated user
       try {
-        const dbOrders = await getOrders();
-        if (dbOrders && dbOrders.length > 0) {
-          const formatted: Order[] = dbOrders.map(o => ({
-            id: o.order_number || o.id,
-            name: `${o.service_requested} (${o.customer_name})`,
-            service: o.service_requested,
-            load: o.load_requested || "N/A",
-            date: o.date_submitted ? o.date_submitted.split("T")[0] : new Date().toISOString().split("T")[0],
-            status: o.status === "Pending - Not Viewed" ? "pending" : o.status === "Accepted" ? "received" : "ordered"
-          }));
+        if (currentEmail || currentSub) {
+          const dbOrders = await getUserOrders(currentEmail, currentSub);
+          if (dbOrders && dbOrders.length > 0) {
+            const formatted: Order[] = dbOrders.map(o => ({
+              id: o.order_number || o.id,
+              name: `${o.service_requested} (${o.customer_name})`,
+              service: o.service_requested,
+              load: o.load_requested || "N/A",
+              date: o.date_submitted ? o.date_submitted.split("T")[0] : new Date().toISOString().split("T")[0],
+              status: o.status === "Pending - Not Viewed" ? "pending" : o.status === "Accepted" ? "received" : "ordered"
+            }));
 
-          setOrders(prev => {
-            const existingIds = new Set(formatted.map(item => item.id));
-            const uniqueNew = prev.filter(item => !existingIds.has(item.id));
-            return [...uniqueNew, ...formatted];
-          });
+            setOrders(prev => {
+              const existingIds = new Set(formatted.map(item => item.id));
+              const uniqueNew = prev.filter(item => !existingIds.has(item.id));
+              return [...uniqueNew, ...formatted];
+            });
+          }
         }
       } catch (err) {
         console.warn("Supabase orders fetch notice:", err);
@@ -600,19 +597,27 @@ export default function Dashboard() {
                   </div>
 
                   <div className="divide-y divide-zinc-800/60">
-                    {orders.slice(0, 3).map(o => (
-                      <div key={o.id} className="py-3 flex justify-between items-center">
-                        <div>
-                          <p className="text-sm font-semibold text-white">{o.name}</p>
-                          <div className="flex gap-2 text-[10px] text-zinc-500 mt-1 font-mono">
-                            <span>ID: {o.id}</span>
-                            <span>•</span>
-                            <span>{o.load}</span>
-                          </div>
-                        </div>
-                        {getStatusBadge(o.status)}
+                    {orders.length === 0 ? (
+                      <div className="py-8 text-center space-y-2">
+                        <Package className="w-7 h-7 text-zinc-600 mx-auto" />
+                        <p className="text-xs font-semibold text-zinc-400">No active specification orders yet</p>
+                        <p className="text-[10px] text-zinc-500">Submit your requirements via the Intake Center tab to request an engineering quotation.</p>
                       </div>
-                    ))}
+                    ) : (
+                      orders.slice(0, 3).map(o => (
+                        <div key={o.id} className="py-3 flex justify-between items-center">
+                          <div>
+                            <p className="text-sm font-semibold text-white">{o.name}</p>
+                            <div className="flex gap-2 text-[10px] text-zinc-500 mt-1 font-mono">
+                              <span>ID: {o.id}</span>
+                              <span>•</span>
+                              <span>{o.load}</span>
+                            </div>
+                          </div>
+                          {getStatusBadge(o.status)}
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
 
@@ -1121,16 +1126,26 @@ export default function Dashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-800/50 text-xs text-zinc-300">
-                      {orders.map(o => (
-                        <tr key={o.id} className="hover:bg-white/[0.02] transition-colors">
-                          <td className="p-4 sm:p-5 font-mono text-brand-blue-glow font-bold">{o.id}</td>
-                          <td className="p-4 sm:p-5 font-semibold text-white">{o.name}</td>
-                          <td className="p-4 sm:p-5">{o.service}</td>
-                          <td className="p-4 sm:p-5 font-mono">{o.load}</td>
-                          <td className="p-4 sm:p-5 font-mono">{o.date}</td>
-                          <td className="p-4 sm:p-5">{getStatusBadge(o.status)}</td>
+                      {orders.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="p-10 text-center text-zinc-500">
+                            <Package className="w-8 h-8 text-zinc-600 mx-auto mb-2" />
+                            <p className="text-sm font-semibold text-zinc-400">No active specification orders found</p>
+                            <p className="text-xs text-zinc-500 mt-1">Your dashboard is empty and ready. Submit a quote via the Intake Center tab to get started.</p>
+                          </td>
                         </tr>
-                      ))}
+                      ) : (
+                        orders.map(o => (
+                          <tr key={o.id} className="hover:bg-white/[0.02] transition-colors">
+                            <td className="p-4 sm:p-5 font-mono text-brand-blue-glow font-bold">{o.id}</td>
+                            <td className="p-4 sm:p-5 font-semibold text-white">{o.name}</td>
+                            <td className="p-4 sm:p-5">{o.service}</td>
+                            <td className="p-4 sm:p-5 font-mono">{o.load}</td>
+                            <td className="p-4 sm:p-5 font-mono">{o.date}</td>
+                            <td className="p-4 sm:p-5">{getStatusBadge(o.status)}</td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>

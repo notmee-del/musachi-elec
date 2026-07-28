@@ -43,74 +43,8 @@ export interface AuditLogRecord {
   timestamp: string;
 }
 
-// Initial Mock Seed for Fallback Local Data Sync
-let localOrders: OrderRecord[] = [
-  {
-    id: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-    order_number: "MUSA-GEN-9502",
-    customer_name: "Caleb Kamau",
-    customer_email: "kamau@eastafricabrew.co.ke",
-    customer_phone: "+254 712 345 678",
-    service_requested: "Power Backup Systems",
-    load_requested: "150 kVA",
-    details: "Silent Diesel Backup Generator for main production unit.",
-    date_submitted: "2026-07-25T10:00:00Z",
-    status: "Pending - Not Viewed",
-    last_updated: "2026-07-25T10:00:00Z"
-  },
-  {
-    id: "a2b3c4d5-e6f7-4a5b-8c9d-0e1f2a3b4c5d",
-    order_number: "MUSA-UPS-8041",
-    customer_name: "Sarah Chen",
-    customer_email: "sarah.chen@safaricom.co.ke",
-    customer_phone: "+254 722 987 654",
-    service_requested: "Power Backup Systems",
-    load_requested: "30 kVA",
-    details: "Double-conversion Online UPS cluster for server rooms.",
-    date_submitted: "2026-07-24T14:30:00Z",
-    status: "Accepted",
-    last_updated: "2026-07-24T16:00:00Z"
-  },
-  {
-    id: "b3c4d5e6-f7a8-4b5c-9d0e-1f2a3b4c5d6e",
-    order_number: "MUSA-ATS-1002",
-    customer_name: "David Omondi",
-    customer_email: "domondi@kenyaairways.com",
-    customer_phone: "+254 733 112 233",
-    service_requested: "Control Panels",
-    load_requested: "12 kW",
-    details: "Custom 100A Automatic Transfer Switch panel.",
-    date_submitted: "2026-07-23T09:15:00Z",
-    status: "Accepted",
-    last_updated: "2026-07-23T11:00:00Z"
-  },
-  {
-    id: "c4d5e6f7-a8b9-4c5d-0e1f-2a3b4c5d6e7f",
-    order_number: "MUSA-TRN-3301",
-    customer_name: "Grace Wanjiku",
-    customer_email: "g.wanjiku@bamburi.co.ke",
-    customer_phone: "+254 700 555 444",
-    service_requested: "Transformers & Substation",
-    load_requested: "500 kVA",
-    details: "Medium voltage step-down transformer installation.",
-    date_submitted: "2026-07-25T11:20:00Z",
-    status: "Pending - Not Viewed",
-    last_updated: "2026-07-25T11:20:00Z"
-  },
-  {
-    id: "d5e6f7a8-b9c0-4d5e-1f2a-3b4c5d6e7f8a",
-    order_number: "MUSA-WRK-4029",
-    customer_name: "John Mwangi",
-    customer_email: "jmwangi@gmail.com",
-    customer_phone: "+254 788 667 788",
-    service_requested: "General Electrical Works",
-    load_requested: "45 kW",
-    details: "Factory thermal imaging & power factor correction audit.",
-    date_submitted: "2026-07-22T16:45:00Z",
-    status: "Rejected",
-    last_updated: "2026-07-22T18:00:00Z"
-  }
-];
+// Initial Empty State for Local Data Sync
+let localOrders: OrderRecord[] = [];
 
 let localAuditLogs: AuditLogRecord[] = [
   {
@@ -124,7 +58,7 @@ let localAuditLogs: AuditLogRecord[] = [
 
 let localStatusHistory: OrderStatusHistoryRecord[] = [];
 
-// Helper functions for Orders API
+// Helper functions for Admin Orders API
 export async function getOrders(): Promise<OrderRecord[]> {
   try {
     if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
@@ -135,6 +69,31 @@ export async function getOrders(): Promise<OrderRecord[]> {
     console.warn("Supabase query fallback to local state:", err);
   }
   return localOrders;
+}
+
+// Helper function to fetch strictly the orders belonging to a specific authenticated user
+export async function getUserOrders(userEmail: string, auth0UserId?: string): Promise<OrderRecord[]> {
+  if (!userEmail && !auth0UserId) return [];
+
+  try {
+    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
+      let query = supabaseAdmin.from("orders").select("*");
+      if (auth0UserId) {
+        query = query.or(`customer_email.eq.${userEmail},auth0_user_id.eq.${auth0UserId}`);
+      } else {
+        query = query.eq("customer_email", userEmail);
+      }
+      const { data, error } = await query.order("date_submitted", { ascending: false });
+      if (!error && data) return data as OrderRecord[];
+    }
+  } catch (err) {
+    console.warn("Supabase user orders query fallback:", err);
+  }
+
+  return localOrders.filter(o => 
+    (userEmail && o.customer_email.toLowerCase() === userEmail.toLowerCase()) ||
+    (auth0UserId && o.auth0_user_id === auth0UserId)
+  );
 }
 
 export async function updateOrderStatus(
@@ -330,5 +289,63 @@ export async function getQuoteRequests(): Promise<QuoteRequestRecord[]> {
     console.warn("Supabase quote requests fetch fallback:", err);
   }
   return localQuoteRequests;
+}
+
+export interface UserRecord {
+  id?: string;
+  auth0_user_id: string;
+  email: string;
+  name?: string;
+  picture?: string;
+  role?: string;
+  last_login?: string;
+}
+
+let localUsers: UserRecord[] = [];
+
+export async function syncUserToSupabase(user: {
+  email: string;
+  sub?: string;
+  name?: string;
+  picture?: string;
+}): Promise<void> {
+  if (!user || !user.email) return;
+
+  const auth0_user_id = user.sub || `auth0|${user.email}`;
+  const payload: UserRecord = {
+    auth0_user_id,
+    email: user.email,
+    name: user.name || user.email.split("@")[0],
+    picture: user.picture || undefined,
+    role: user.email === "hmwagwi47@gmail.com" ? "admin" : "user",
+    last_login: new Date().toISOString()
+  };
+
+  const idx = localUsers.findIndex(u => u.email.toLowerCase() === user.email.toLowerCase());
+  if (idx !== -1) {
+    localUsers[idx] = { ...localUsers[idx], ...payload };
+  } else {
+    localUsers.push(payload);
+  }
+
+  try {
+    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
+      await supabaseAdmin.from("users").upsert([payload], { onConflict: "email" });
+    }
+  } catch (err) {
+    console.warn("Supabase user sync notice:", err);
+  }
+}
+
+export async function getSupabaseUsers(): Promise<UserRecord[]> {
+  try {
+    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
+      const { data, error } = await supabaseAdmin.from("users").select("*").order("last_login", { ascending: false });
+      if (!error && data && data.length > 0) return data as UserRecord[];
+    }
+  } catch (err) {
+    console.warn("Supabase getUsers fallback:", err);
+  }
+  return localUsers;
 }
 
