@@ -37,8 +37,11 @@ export async function POST(request: NextRequest) {
       budget, 
       preferred_timeline, 
       additional_notes,
+      file_attachment_url,
       auth0_user_id 
     } = cleanBody;
+
+    console.log("Processing quote submission payload:", { email, project_type, full_name, auth0_user_id });
 
     // 3. Server-Side Validation
     if (!full_name || full_name.length < 2) {
@@ -53,11 +56,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Valid phone number is required." }, { status: 400 });
     }
 
-    if (!project_description || project_description.length < 10) {
-      return NextResponse.json({ error: "Project description must be at least 10 characters." }, { status: 400 });
+    if (!project_description || project_description.length < 5) {
+      return NextResponse.json({ error: "Project description must be at least 5 characters." }, { status: 400 });
     }
 
-    // 4. Save to Database via Supabase Client
+    // 4. Save to Database via Supabase Server Client
     const created = await createQuoteRequest({
       full_name,
       company_name: company_name || undefined,
@@ -68,9 +71,17 @@ export async function POST(request: NextRequest) {
       budget: budget || undefined,
       preferred_timeline: preferred_timeline || "1-2 Weeks",
       additional_notes: additional_notes || undefined,
+      file_attachment_url: file_attachment_url || undefined,
       auth0_user_id: auth0_user_id || undefined,
-      status: "Pending"
+      status: "pending"
     });
+
+    if (!created) {
+      console.error("Supabase insert returned null record for payload:", cleanBody);
+      return NextResponse.json({ error: "Failed to persist order to database." }, { status: 500 });
+    }
+
+    console.log("Quote successfully inserted into Supabase:", created.order_number);
 
     return NextResponse.json(
       { message: "Quote request submitted successfully.", quote: created },
@@ -80,7 +91,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error("Quote API Error:", err);
     return NextResponse.json(
-      { error: "Internal Server Error processing quote request." },
+      { error: err.message || "Internal Server Error processing quote request." },
       { status: 500 }
     );
   }

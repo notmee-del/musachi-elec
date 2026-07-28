@@ -251,19 +251,28 @@ export default function Home() {
     }
 
     try {
-      await createQuoteRequest({
-        full_name: formData.name || "Customer",
-        company_name: formData.org || undefined,
-        email: formData.email || userEmail || "",
-        phone: "+254 700 000 000",
-        project_type: formData.service,
-        project_description: formData.msg || "General quote request from homepage modal.",
-        budget: formData.load ? `${formData.load} load` : undefined,
-        preferred_timeline: "1-2 Weeks",
-        status: "Pending"
+      const res = await fetch("/api/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: formData.name || "Customer",
+          company_name: formData.org || undefined,
+          email: formData.email || userEmail || "",
+          phone: "+254 700 000 000",
+          project_type: formData.service || "Backup Systems",
+          project_description: formData.msg || "General quote request from homepage modal.",
+          budget: formData.load ? `${formData.load} load` : undefined,
+          preferred_timeline: "1-2 Weeks"
+        })
       });
-    } catch (err) {
-      console.warn("Homepage quote submit error:", err);
+
+      if (!res.ok) {
+        const errorData = await res.json();
+        throw new Error(errorData.error || "Failed to submit quote.");
+      }
+    } catch (err: any) {
+      console.error("Homepage quote submit error:", err);
+      alert(err.message || "Failed to submit quote. Please try again.");
     }
     setFormLoading(false);
     setFormSubmitted(true);
