@@ -1,15 +1,16 @@
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "./supabase/client";
+import { supabaseAdmin } from "./supabase/admin";
+import type { 
+  UserRecord, 
+  OrderRecord, 
+  OrderStatus, 
+  NotificationRecord, 
+  ActivityLogRecord, 
+  DashboardStats 
+} from "@/types/database";
 
-// Initialize Supabase client using environment variables or fallback values
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder-project.supabase.co";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key";
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || supabaseAnonKey;
-
-// Client for public operations
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
-
-// Server-side client using service role key for administrative bypass & audit logs
-export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+export type { UserRecord, OrderRecord, OrderStatus, NotificationRecord, ActivityLogRecord, DashboardStats };
+export { supabase, supabaseAdmin };
 
 // List of authorized administrator email accounts
 export const ADMIN_EMAILS = [
@@ -22,297 +23,161 @@ export function isAdminEmail(email?: string | null): boolean {
   return ADMIN_EMAILS.some(adminEmail => adminEmail.toLowerCase() === email.trim().toLowerCase());
 }
 
-export interface OrderRecord {
-  id: string;
-  order_number: string;
-  customer_name: string;
-  customer_email: string;
-  customer_phone: string;
-  service_requested: string;
-  load_requested?: string;
-  details?: string;
-  date_submitted: string;
-  status: "Pending - Not Viewed" | "Accepted" | "Rejected";
-  last_updated: string;
-  auth0_user_id?: string;
-}
+// ---------------------------------------------------------------------------
+// ORDERS API
+// ---------------------------------------------------------------------------
 
-export interface OrderStatusHistoryRecord {
-  id: string;
-  order_id: string;
-  previous_status: string;
-  new_status: string;
-  changed_by: string;
-  timestamp: string;
-}
-
-export interface AuditLogRecord {
-  id: string;
-  action: string;
-  changed_by: string;
-  details: Record<string, any>;
-  timestamp: string;
-}
-
-// Initial Empty State for Local Data Sync
-let localOrders: OrderRecord[] = [];
-
-let localAuditLogs: AuditLogRecord[] = [
-  {
-    id: "1",
-    action: "LOGIN",
-    changed_by: "hmwagwi47@gmail.com",
-    details: { ip: "127.0.0.1", userAgent: "Mozilla/5.0 Admin Console" },
-    timestamp: "2026-07-25T12:00:00Z"
-  }
-];
-
-let localStatusHistory: OrderStatusHistoryRecord[] = [];
-
-// Helper functions for Admin Orders API
 export async function getOrders(): Promise<OrderRecord[]> {
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
-      const { data, error } = await supabaseAdmin.from("orders").select("*").order("date_submitted", { ascending: false });
-      if (!error && data && data.length > 0) return data as OrderRecord[];
+    const { data, error } = await supabaseAdmin
+      .from("orders")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (!error && data) {
+      return data as OrderRecord[];
     }
   } catch (err) {
-    console.warn("Supabase query fallback to local state:", err);
+    console.error("Failed to fetch orders from Supabase:", err);
   }
-  return localOrders;
+  return [];
 }
 
-// Helper function to fetch strictly the orders belonging to a specific authenticated user
 export async function getUserOrders(userEmail: string, auth0UserId?: string): Promise<OrderRecord[]> {
   if (!userEmail && !auth0UserId) return [];
 
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
-      let query = supabaseAdmin.from("orders").select("*");
-      if (auth0UserId) {
-        query = query.or(`customer_email.eq.${userEmail},auth0_user_id.eq.${auth0UserId}`);
-      } else {
-        query = query.eq("customer_email", userEmail);
-      }
-      const { data, error } = await query.order("date_submitted", { ascending: false });
-      if (!error && data) return data as OrderRecord[];
+    let query = supabaseAdmin.from("orders").select("*");
+    if (auth0UserId) {
+      query = query.or(`customer_email.eq.${userEmail},auth0_user_id.eq.${auth0UserId}`);
+    } else {
+      query = query.eq("customer_email", userEmail);
+    }
+    const { data, error } = await query.order("created_at", { ascending: false });
+    if (!error && data) {
+      return data as OrderRecord[];
     }
   } catch (err) {
-    console.warn("Supabase user orders query fallback:", err);
+    console.error("Failed to fetch user orders from Supabase:", err);
   }
-
-  return localOrders.filter(o => 
-    (userEmail && o.customer_email.toLowerCase() === userEmail.toLowerCase()) ||
-    (auth0UserId && o.auth0_user_id === auth0UserId)
-  );
+  return [];
 }
 
-export async function updateOrderStatus(
-  orderId: string,
-  newStatus: "Accepted" | "Rejected",
-  changedByEmail: string = "hmwagwi47@gmail.com"
-): Promise<OrderRecord | null> {
+export async function createOrder(order: Partial<OrderRecord>): Promise<OrderRecord | null> {
   const timestamp = new Date().toISOString();
-  
-  // Find order locally
-  const targetIndex = localOrders.findIndex(o => o.id === orderId || o.order_number === orderId);
-  const previousStatus = targetIndex !== -1 ? localOrders[targetIndex].status : "Pending - Not Viewed";
+  const orderNumber = order.order_number || `MUSA-ORD-${Math.floor(1000 + Math.random() * 9000)}`;
 
-  if (targetIndex !== -1) {
-    localOrders[targetIndex] = {
-      ...localOrders[targetIndex],
-      status: newStatus,
-      last_updated: timestamp
-    };
-  }
-
-  // Create audit log & status history
-  const historyItem: OrderStatusHistoryRecord = {
-    id: Math.random().toString(),
-    order_id: orderId,
-    previous_status: previousStatus,
-    new_status: newStatus,
-    changed_by: changedByEmail,
-    timestamp
-  };
-  localStatusHistory.unshift(historyItem);
-
-  const auditLogItem: AuditLogRecord = {
-    id: Math.random().toString(),
-    action: newStatus === "Accepted" ? "ACCEPT_ORDER" : "REJECT_ORDER",
-    changed_by: changedByEmail,
-    details: { orderId, previousStatus, newStatus },
-    timestamp
-  };
-  localAuditLogs.unshift(auditLogItem);
-
-  // Attempt database sync if Supabase configured
-  try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
-      await supabaseAdmin.from("orders").update({ status: newStatus, last_updated: timestamp }).match({ id: orderId });
-      await supabaseAdmin.from("order_status_history").insert([{
-        order_id: orderId,
-        previous_status: previousStatus,
-        new_status: newStatus,
-        changed_by: changedByEmail,
-        timestamp
-      }]);
-      await supabaseAdmin.from("admin_audit_logs").insert([{
-        action: newStatus === "Accepted" ? "ACCEPT_ORDER" : "REJECT_ORDER",
-        changed_by: changedByEmail,
-        details: { orderId, previousStatus, newStatus },
-        timestamp
-      }]);
-    }
-  } catch (err) {
-    console.warn("Supabase update error fallback:", err);
-  }
-
-  return targetIndex !== -1 ? localOrders[targetIndex] : null;
-}
-
-export async function createOrder(newOrder: Omit<OrderRecord, "id" | "date_submitted" | "last_updated">): Promise<OrderRecord> {
-  const timestamp = new Date().toISOString();
-  const created: OrderRecord = {
-    ...newOrder,
-    id: Math.random().toString(),
-    date_submitted: timestamp,
-    last_updated: timestamp
-  };
-
-  localOrders.unshift(created);
-
-  try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
-      const { data } = await supabaseAdmin.from("orders").insert([created]).select().single();
-      if (data) return data as OrderRecord;
-    }
-  } catch (err) {
-    console.warn("Supabase insert error fallback:", err);
-  }
-
-  return created;
-}
-
-export async function getAuditLogs(): Promise<AuditLogRecord[]> {
-  try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
-      const { data } = await supabaseAdmin.from("admin_audit_logs").select("*").order("timestamp", { ascending: false });
-      if (data && data.length > 0) return data as AuditLogRecord[];
-    }
-  } catch (err) {
-    console.warn("Supabase audit log fetch fallback:", err);
-  }
-  return localAuditLogs;
-}
-
-export async function getAdminStats() {
-  const allOrders = await getOrders();
-  return {
-    totalUsers: 142, // Unique customer count + admin
-    totalOrders: allOrders.length,
-    pendingOrders: allOrders.filter(o => o.status === "Pending - Not Viewed").length,
-    acceptedOrders: allOrders.filter(o => o.status === "Accepted").length,
-    rejectedOrders: allOrders.filter(o => o.status === "Rejected").length,
-    recentOrders: allOrders.slice(0, 5)
-  };
-}
-
-export interface QuoteRequestRecord {
-  id: string;
-  full_name: string;
-  company_name?: string;
-  email: string;
-  phone: string;
-  project_type: string;
-  project_description: string;
-  budget?: string;
-  preferred_timeline: string;
-  additional_notes?: string;
-  file_attachment_url?: string;
-  auth0_user_id?: string;
-  status: string;
-  created_at: string;
-  updated_at: string;
-}
-
-let localQuoteRequests: QuoteRequestRecord[] = [
-  {
-    id: "q1",
-    full_name: "Eng. Caleb Kamau",
-    company_name: "East Africa Breweries Ltd",
-    email: "kamau@eastafricabrew.co.ke",
-    phone: "+254 712 345 678",
-    project_type: "Power Backup Systems",
-    project_description: "Turnkey installation of a 150 kVA silent diesel standby generator with automatic transfer switch (ATS) integration.",
-    budget: "KSh 2.5M - 3.5M",
-    preferred_timeline: "1-2 Weeks",
-    additional_notes: "Site assessment required in Ruaraka Industrial Area.",
-    status: "Pending",
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString()
-  }
-];
-
-export async function createQuoteRequest(req: Omit<QuoteRequestRecord, "id" | "created_at" | "updated_at">): Promise<QuoteRequestRecord> {
-  const timestamp = new Date().toISOString();
-  const created: QuoteRequestRecord = {
-    ...req,
-    id: Math.random().toString(),
+  const payload = {
+    order_number: orderNumber,
+    quote_number: order.quote_number || undefined,
+    customer_name: order.customer_name || "Valued Customer",
+    customer_email: order.customer_email || "customer@musachi.co.ke",
+    customer_phone: order.customer_phone || "+254 700 000 000",
+    service: order.service || "General Electrical Works",
+    project_name: order.project_name || order.service || "Engineering Specification",
+    description: order.description || "Order request submitted",
+    budget: order.budget || "Custom Load",
+    deadline: order.deadline || "1-2 Weeks",
+    priority: order.priority || "medium",
+    status: order.status || "pending",
+    attachments: order.attachments || [],
+    assigned_to: order.assigned_to || undefined,
+    auth0_user_id: order.auth0_user_id || undefined,
     created_at: timestamp,
     updated_at: timestamp
   };
 
-  localQuoteRequests.unshift(created);
-
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
-      const { data } = await supabaseAdmin.from("quote_requests").insert([created]).select().single();
-      if (data) return data as QuoteRequestRecord;
+    const { data, error } = await supabaseAdmin.from("orders").insert([payload]).select().single();
+    if (!error && data) {
+      // Log activity feed
+      await logActivity(payload.customer_email, "ORDER_CREATED", orderNumber, { service: payload.service });
+      return data as OrderRecord;
     }
   } catch (err) {
-    console.warn("Supabase create quote request fallback:", err);
+    console.error("Failed to create order in Supabase:", err);
   }
-
-  // Also mirror into localOrders so it syncs with Order Tracking instantly
-  await createOrder({
-    order_number: `MUSA-QUO-${Math.floor(1000 + Math.random() * 9000)}`,
-    customer_name: req.full_name,
-    customer_email: req.email,
-    customer_phone: req.phone,
-    service_requested: req.project_type,
-    load_requested: req.budget || "Custom Load",
-    details: req.project_description,
-    status: "Pending - Not Viewed",
-    auth0_user_id: req.auth0_user_id
-  });
-
-  return created;
+  return null;
 }
 
-export async function getQuoteRequests(): Promise<QuoteRequestRecord[]> {
+export async function updateOrderStatus(
+  orderId: string, 
+  newStatus: OrderStatus, 
+  changedByEmail: string = "hmwagwi47@gmail.com",
+  assignedTo?: string
+): Promise<OrderRecord | null> {
+  const timestamp = new Date().toISOString();
+  const updatePayload: Record<string, unknown> = {
+    status: newStatus,
+    updated_at: timestamp
+  };
+  if (assignedTo !== undefined) {
+    updatePayload.assigned_to = assignedTo;
+  }
+
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
-      const { data } = await supabaseAdmin.from("quote_requests").select("*").order("created_at", { ascending: false });
-      if (data && data.length > 0) return data as QuoteRequestRecord[];
+    // 1. Fetch current order to obtain customer info
+    const { data: currentOrder } = await supabaseAdmin
+      .from("orders")
+      .select("*")
+      .or(`id.eq.${orderId},order_number.eq.${orderId}`)
+      .single();
+
+    const { data, error } = await supabaseAdmin
+      .from("orders")
+      .update(updatePayload)
+      .or(`id.eq.${orderId},order_number.eq.${orderId}`)
+      .select()
+      .single();
+
+    if (!error && data) {
+      const orderNumber = data.order_number || orderId;
+      const targetEmail = data.customer_email || currentOrder?.customer_email;
+
+      // 2. Log Activity
+      await logActivity(changedByEmail, `ORDER_STATUS_${newStatus.toUpperCase()}`, orderNumber, { newStatus, previousStatus: currentOrder?.status });
+
+      // 3. Create Notification for Customer
+      if (targetEmail) {
+        let title = `Order Status Updated: ${newStatus.toUpperCase()}`;
+        let message = `Your specification order ${orderNumber} status has been updated to ${newStatus}.`;
+        if (newStatus === "accepted") message = `Your order ${orderNumber} has been accepted and approved by engineering.`;
+        if (newStatus === "rejected") message = `Your order request ${orderNumber} could not be processed at this time.`;
+        if (newStatus === "completed") message = `Your order ${orderNumber} has been marked completed!`;
+        if (newStatus === "on_hold") message = `Your order ${orderNumber} is currently on hold pending verification.`;
+
+        await createNotification({
+          user_email: targetEmail,
+          title,
+          message,
+          type: newStatus === "accepted" || newStatus === "completed" ? "success" : newStatus === "rejected" ? "error" : "info"
+        });
+      }
+
+      return data as OrderRecord;
     }
   } catch (err) {
-    console.warn("Supabase quote requests fetch fallback:", err);
+    console.error("Failed to update order status in Supabase:", err);
   }
-  return localQuoteRequests;
+  return null;
 }
 
-export interface UserRecord {
-  id?: string;
-  auth0_user_id: string;
-  email: string;
-  name?: string;
-  picture?: string;
-  role?: string;
-  last_login?: string;
+export async function deleteOrder(orderId: string, adminEmail: string = "hmwagwi47@gmail.com"): Promise<boolean> {
+  try {
+    const { error } = await supabaseAdmin.from("orders").delete().or(`id.eq.${orderId},order_number.eq.${orderId}`);
+    if (!error) {
+      await logActivity(adminEmail, "ORDER_DELETED", orderId, {});
+      return true;
+    }
+  } catch (err) {
+    console.error("Failed to delete order from Supabase:", err);
+  }
+  return false;
 }
 
-let localUsers: UserRecord[] = [];
+// ---------------------------------------------------------------------------
+// USERS API
+// ---------------------------------------------------------------------------
 
 export async function syncUserToSupabase(user: {
   email: string;
@@ -322,50 +187,210 @@ export async function syncUserToSupabase(user: {
 }): Promise<void> {
   if (!user || !user.email) return;
 
-  const auth0_user_id = user.sub || `auth0|${user.email}`;
+  const auth0_id = user.sub || `auth0|${user.email}`;
+  const role = isAdminEmail(user.email) ? "admin" : "user";
   const payload: UserRecord = {
-    auth0_user_id,
+    auth0_id,
     email: user.email,
-    name: user.name || user.email.split("@")[0],
-    picture: user.picture || undefined,
-    role: isAdminEmail(user.email) ? "admin" : "user",
-    last_login: new Date().toISOString()
+    full_name: user.name || user.email.split("@")[0],
+    avatar: user.picture || undefined,
+    role,
+    updated_at: new Date().toISOString()
   };
 
-  const idx = localUsers.findIndex(u => u.email.toLowerCase() === user.email.toLowerCase());
-  if (idx !== -1) {
-    localUsers[idx] = { ...localUsers[idx], ...payload };
-  } else {
-    localUsers.push(payload);
-  }
-
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
-      await supabaseAdmin.from("users").upsert([payload], { onConflict: "email" });
+    await supabaseAdmin.from("users").upsert([payload], { onConflict: "email" });
 
-      if (isAdminEmail(user.email)) {
-        await supabaseAdmin.from("admin_users").upsert([{
-          auth0_user_id,
-          email: user.email,
-          role: "admin",
-          last_login: new Date().toISOString()
-        }], { onConflict: "email" });
-      }
+    if (isAdminEmail(user.email)) {
+      await supabaseAdmin.from("admin_users").upsert([{
+        auth0_user_id: auth0_id,
+        email: user.email,
+        role: "admin",
+        last_login: new Date().toISOString()
+      }], { onConflict: "email" });
     }
   } catch (err) {
-    console.warn("Supabase user sync notice:", err);
+    console.error("Supabase user sync error:", err);
   }
 }
 
 export async function getSupabaseUsers(): Promise<UserRecord[]> {
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://placeholder-project.supabase.co") {
-      const { data, error } = await supabaseAdmin.from("users").select("*").order("last_login", { ascending: false });
-      if (!error && data && data.length > 0) return data as UserRecord[];
+    const { data, error } = await supabaseAdmin.from("users").select("*").order("created_at", { ascending: false });
+    if (!error && data) {
+      return data as UserRecord[];
     }
   } catch (err) {
-    console.warn("Supabase getUsers fallback:", err);
+    console.error("Failed to fetch users from Supabase:", err);
   }
-  return localUsers;
+  return [];
 }
 
+// ---------------------------------------------------------------------------
+// NOTIFICATIONS API
+// ---------------------------------------------------------------------------
+
+export async function getNotifications(userEmail: string): Promise<NotificationRecord[]> {
+  if (!userEmail) return [];
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("notifications")
+      .select("*")
+      .eq("user_email", userEmail)
+      .order("created_at", { ascending: false });
+
+    if (!error && data) return data as NotificationRecord[];
+  } catch (err) {
+    console.error("Failed to fetch notifications from Supabase:", err);
+  }
+  return [];
+}
+
+export async function createNotification(notif: Partial<NotificationRecord>): Promise<NotificationRecord | null> {
+  if (!notif.user_email || !notif.title || !notif.message) return null;
+  const payload = {
+    user_email: notif.user_email,
+    title: notif.title,
+    message: notif.message,
+    type: notif.type || "info",
+    read: false,
+    created_at: new Date().toISOString()
+  };
+
+  try {
+    const { data, error } = await supabaseAdmin.from("notifications").insert([payload]).select().single();
+    if (!error && data) return data as NotificationRecord;
+  } catch (err) {
+    console.error("Failed to create notification in Supabase:", err);
+  }
+  return null;
+}
+
+export async function markNotificationRead(id: string): Promise<boolean> {
+  try {
+    const { error } = await supabaseAdmin.from("notifications").update({ read: true }).eq("id", id);
+    return !error;
+  } catch (err) {
+    console.error("Failed to mark notification read in Supabase:", err);
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// ACTIVITY LOGS API
+// ---------------------------------------------------------------------------
+
+export async function getActivityLogs(): Promise<ActivityLogRecord[]> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("activity_logs")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (!error && data) return data as ActivityLogRecord[];
+  } catch (err) {
+    console.error("Failed to fetch activity logs from Supabase:", err);
+  }
+  return [];
+}
+
+export async function logActivity(
+  actorEmail: string,
+  action: string,
+  target?: string,
+  metadata?: Record<string, unknown>
+): Promise<void> {
+  const payload = {
+    actor_email: actorEmail || "system",
+    action,
+    target: target || undefined,
+    metadata: metadata || {},
+    created_at: new Date().toISOString()
+  };
+
+  try {
+    await supabaseAdmin.from("activity_logs").insert([payload]);
+  } catch (err) {
+    console.error("Failed to log activity to Supabase:", err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// DASHBOARD STATS API
+// ---------------------------------------------------------------------------
+
+export async function getAdminStats(): Promise<DashboardStats> {
+  let stats: DashboardStats = {
+    totalUsers: 0,
+    newUsersToday: 0,
+    totalOrders: 0,
+    pendingOrders: 0,
+    acceptedOrders: 0,
+    onHoldOrders: 0,
+    completedOrders: 0,
+    rejectedOrders: 0,
+    totalRevenue: 0
+  };
+
+  try {
+    // 1. Fetch Users stats
+    const { data: usersData } = await supabaseAdmin.from("users").select("created_at");
+    if (usersData) {
+      stats.totalUsers = usersData.length;
+      const todayStr = new Date().toISOString().split("T")[0];
+      stats.newUsersToday = usersData.filter(u => u.created_at && u.created_at.startsWith(todayStr)).length;
+    }
+
+    // 2. Fetch Orders stats
+    const { data: ordersData } = await supabaseAdmin.from("orders").select("status, budget");
+    if (ordersData) {
+      stats.totalOrders = ordersData.length;
+      ordersData.forEach(o => {
+        const s = (o.status || "").toLowerCase();
+        if (s === "pending" || s === "pending - not viewed") stats.pendingOrders++;
+        else if (s === "accepted") stats.acceptedOrders++;
+        else if (s === "on_hold" || s === "on hold") stats.onHoldOrders++;
+        else if (s === "completed") stats.completedOrders++;
+        else if (s === "rejected") stats.rejectedOrders++;
+      });
+    }
+  } catch (err) {
+    console.error("Failed to fetch admin stats from Supabase:", err);
+  }
+
+  return stats;
+}
+
+// Compatibility export for legacy calls
+export async function getAuditLogs(): Promise<ActivityLogRecord[]> {
+  return getActivityLogs();
+}
+
+export async function createQuoteRequest(req: {
+  full_name: string;
+  company_name?: string;
+  email: string;
+  phone: string;
+  project_type: string;
+  project_description: string;
+  budget?: string;
+  preferred_timeline?: string;
+  additional_notes?: string;
+  file_attachment_url?: string;
+  auth0_user_id?: string;
+  status?: string;
+}): Promise<OrderRecord | null> {
+  return createOrder({
+    customer_name: req.full_name,
+    customer_email: req.email,
+    customer_phone: req.phone,
+    service: req.project_type,
+    description: req.project_description,
+    budget: req.budget,
+    deadline: req.preferred_timeline,
+    attachments: req.file_attachment_url ? [req.file_attachment_url] : [],
+    auth0_user_id: req.auth0_user_id,
+    status: (req.status || "pending").toLowerCase() as OrderStatus
+  });
+}

@@ -51,14 +51,16 @@ export async function PATCH(request: NextRequest) {
     const orderId = sanitizeInput(body.orderId || "");
     const status = sanitizeInput(body.status || "");
 
-    if (!orderId || (status !== "Accepted" && status !== "Rejected")) {
+    const normalizedStatus = status.toLowerCase() as any;
+
+    if (!orderId || !normalizedStatus) {
       return NextResponse.json(
-        { error: "Invalid parameters. status must be 'Accepted' or 'Rejected'." },
+        { error: "Invalid parameters. orderId and status are required." },
         { status: 400 }
       );
     }
 
-    const updated = await updateOrderStatus(orderId, status as "Accepted" | "Rejected", auth.user?.email || "hmwagwi47@gmail.com");
+    const updated = await updateOrderStatus(orderId, normalizedStatus, auth.user?.email || "hmwagwi47@gmail.com");
 
     return NextResponse.json(
       { message: `Order status updated to ${status}.`, order: updated },

@@ -30,6 +30,8 @@ import {
   Plus
 } from "lucide-react";
 import { getUserOrders, createQuoteRequest, createOrder, syncUserToSupabase, isAdminEmail } from "@/lib/supabase";
+import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
+import { useRealtimeNotifications } from "@/hooks/useRealtimeNotifications";
 
 // Types
 interface Order {
@@ -187,11 +189,11 @@ export default function Dashboard() {
           if (dbOrders && dbOrders.length > 0) {
             const formatted: Order[] = dbOrders.map(o => ({
               id: o.order_number || o.id,
-              name: `${o.service_requested} (${o.customer_name})`,
-              service: o.service_requested,
-              load: o.load_requested || "N/A",
-              date: o.date_submitted ? o.date_submitted.split("T")[0] : new Date().toISOString().split("T")[0],
-              status: o.status === "Pending - Not Viewed" ? "pending" : o.status === "Accepted" ? "received" : "ordered"
+              name: `${o.service} (${o.customer_name})`,
+              service: o.service,
+              load: o.budget || "N/A",
+              date: o.created_at ? o.created_at.split("T")[0] : new Date().toISOString().split("T")[0],
+              status: (o.status as string) === "Pending - Not Viewed" ? "pending" : (o.status as string) === "Accepted" ? "received" : (o.status as any)
             }));
 
             setOrders(prev => {
