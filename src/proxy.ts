@@ -1,6 +1,7 @@
 import { auth0 } from "./lib/auth0";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { isAdminEmail } from "./lib/supabase";
 
 export async function proxy(request: NextRequest) {
   const url = new URL(request.url);
@@ -42,7 +43,7 @@ export async function proxy(request: NextRequest) {
         return NextResponse.redirect(new URL(`/auth/login?returnTo=${returnTo}`, request.url));
       }
 
-      if (session.user.email !== "hmwagwi47@gmail.com") {
+      if (!isAdminEmail(session.user.email)) {
         if (url.pathname.startsWith("/api/")) {
           return NextResponse.json({ error: "Forbidden: Administrator authorization required." }, { status: 403 });
         }
