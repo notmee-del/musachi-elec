@@ -113,31 +113,41 @@ export default function RequestQuotePage() {
     setIsSubmitting(true);
     
     try {
-      await createQuoteRequest({
-        full_name: dataToSubmit.fullName,
-        company_name: dataToSubmit.companyName || undefined,
-        email: dataToSubmit.email || authEmail || "",
-        phone: dataToSubmit.phone,
-        project_type: dataToSubmit.projectType,
-        project_description: dataToSubmit.projectDescription,
-        budget: dataToSubmit.budget || undefined,
-        preferred_timeline: dataToSubmit.preferredTimeline,
-        additional_notes: dataToSubmit.additionalNotes || undefined,
-        file_attachment_url: dataToSubmit.attachmentName || undefined,
-        auth0_user_id: authSub || undefined,
-        status: "Pending"
+      const res = await fetch("/api/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: dataToSubmit.fullName,
+          company_name: dataToSubmit.companyName || undefined,
+          email: dataToSubmit.email || authEmail || "",
+          phone: dataToSubmit.phone,
+          project_type: dataToSubmit.projectType,
+          project_description: dataToSubmit.projectDescription,
+          budget: dataToSubmit.budget || undefined,
+          preferred_timeline: dataToSubmit.preferredTimeline,
+          additional_notes: dataToSubmit.additionalNotes || undefined,
+          file_attachment_url: dataToSubmit.attachmentName || undefined,
+          auth0_user_id: authSub || undefined,
+        })
       });
+
+      const responseData = await res.json();
+
+      if (!res.ok) {
+        throw new Error(responseData.error || "Failed to submit quotation request.");
+      }
 
       setIsSubmitting(false);
       setIsSubmitted(true);
 
-      // Redirect to homepage after 3 seconds
+      // Redirect to dashboard after 3 seconds
       setTimeout(() => {
-        router.push("/");
+        router.push("/dashboard");
       }, 3000);
 
-    } catch (err) {
+    } catch (err: any) {
       console.error("Submission failed:", err);
+      alert(err.message || "Failed to submit request. Please check your internet connection.");
       setIsSubmitting(false);
     }
   };

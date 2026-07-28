@@ -145,19 +145,22 @@ export default function Dashboard() {
           localStorage.removeItem("musachi_quote_draft");
           localStorage.removeItem("musachi_quote_pending_submission");
 
-          // Save to Supabase quote_requests & orders
-          await createQuoteRequest({
-            full_name: draft.fullName || draft.name || "Customer",
-            company_name: draft.companyName || draft.org || undefined,
-            email: currentEmail || draft.email || "customer@musachi.co.ke",
-            phone: draft.phone || "+254 700 000 000",
-            project_type: draft.projectType || draft.service || "Power Backup Systems",
-            project_description: draft.projectDescription || draft.msg || "Specification quote request",
-            budget: draft.budget || draft.load || undefined,
-            preferred_timeline: draft.preferredTimeline || "1-2 Weeks",
-            additional_notes: draft.additionalNotes || undefined,
-            auth0_user_id: currentSub || undefined,
-            status: "Pending"
+          // Save to Supabase quote_requests & orders via backend API
+          const quoteRes = await fetch("/api/quote", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              full_name: draft.fullName || draft.name || "Customer",
+              company_name: draft.companyName || draft.org || undefined,
+              email: currentEmail || draft.email || "customer@musachi.co.ke",
+              phone: draft.phone || "+254 700 000 000",
+              project_type: draft.projectType || draft.service || "Power Backup Systems",
+              project_description: draft.projectDescription || draft.msg || "Specification quote request",
+              budget: draft.budget || draft.load || undefined,
+              preferred_timeline: draft.preferredTimeline || "1-2 Weeks",
+              additional_notes: draft.additionalNotes || undefined,
+              auth0_user_id: currentSub || undefined,
+            })
           });
 
           const newOrderId = `MUSA-QUO-${Math.floor(1000 + Math.random() * 9000)}`;
